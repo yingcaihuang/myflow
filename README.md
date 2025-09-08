@@ -29,15 +29,25 @@
 
 ```mermaid
 flowchart TD
-    U[用户] -->|自然语言| W[Web UI (Gradio)]
-    U -->|或命令行| CLI[CLI (python -m src.agent_app)]
-    W --> A[LangChain Agent]
-    CLI --> A
-    A -->|调用工具| T[aliyun_cdn_today_traffic]
-    A -->|对话推理| L[LLM: OpenAI / DeepSeek]
-    T -->|SDK 调用| API[Alibaba Cloud CDN API\nDescribeDomainRealTimeTrafficData / DescribeUserDomains]
-    T -->|时间/聚合| P[北京时间窗口\n域名聚合与时序合并]
-    T -->|导出| O[CSV 输出 (outputs/*.csv)]
+  U[用户]
+  W[Web UI (Gradio)]
+  CLI[CLI (python -m src.agent_app)]
+  A[LangChain Agent]
+  T[工具：aliyun_cdn_today_traffic]
+  L[LLM: OpenAI / DeepSeek]
+  API[Alibaba Cloud CDN API\nDescribeDomainRealTimeTrafficData / DescribeUserDomains]
+  P[北京时间窗口\n域名聚合与时序合并]
+  O[CSV 输出 (outputs/*.csv)]
+
+  U --> W
+  U --> CLI
+  W --> A
+  CLI --> A
+  A --> T
+  A --> L
+  T --> API
+  T --> P
+  T --> O
 ```
 
 ## 功能清单

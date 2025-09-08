@@ -59,15 +59,25 @@
       <h2>架构一图看懂</h2>
       <div class="mermaid">
       flowchart LR
-        U[用户] -->|自然语言| W[Web UI (Gradio)]
-        U -->|或命令行| CLI[CLI (python -m src.agent_app)]
-        W --> A[LangChain Agent]
+        U[用户]
+        W[Web UI (Gradio)]
+        CLI[CLI (python -m src.agent_app)]
+        A[LangChain Agent]
+        T[aliyun_cdn_today_traffic]
+        API[阿里云 CDN API\\nDescribeDomainRealTimeTrafficData / DescribeUserDomains]
+        P[北京时间窗口\\n域名聚合 / 时序合并]
+        CSV[CSV 导出\\noutputs/*.csv]
+        L[LLM\\nOpenAI / DeepSeek]
+
+        U --> W
+        U --> CLI
+        W --> A
         CLI --> A
-        A -->|调用工具| T[aliyun_cdn_today_traffic]
-        T -->|SDK 调用| API[阿里云 CDN API\\nDescribeDomainRealTimeTrafficData / DescribeUserDomains]
-        T -->|时间/聚合| P[北京时间窗口\\n域名聚合 / 时序合并]
-        P --> CSV[CSV 导出\\noutputs/*.csv]
-        A --> L[LLM\\nOpenAI / DeepSeek]
+        A --> T
+        A --> L
+        T --> API
+        T --> P
+        P --> CSV
       </div>
     </div>
   </section>
