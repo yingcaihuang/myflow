@@ -1,0 +1,9 @@
+langchain>=0.2.10
+langchain-community>=0.2.10
+langchain-openai>=0.1.17
+pydantic>=2.7
+alibabacloud_tea_util>=0.2.22
+alibabacloud_cdn20180510>=3.0.5
+alibabacloud_tea_openapi>=0.3.8
+python-dotenv>=1.0.1
+gradio

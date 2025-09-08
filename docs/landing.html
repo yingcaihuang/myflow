@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CDN 流量智能助手</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; margin: 0; }
+    header { padding: 64px 24px; background: radial-gradient(1200px 600px at 10% -10%, #6ee7b7 0%, transparent 60%), radial-gradient(1200px 600px at 90% -10%, #93c5fd 0%, transparent 60%); }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { font-size: 42px; margin: 0 0 16px; font-weight: 800; }
+    p.lead { font-size: 18px; opacity: .86; }
+    .cta { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn { padding: 10px 16px; border-radius: 10px; border: 1px solid #e5e7eb; background: #111827; color: #fff; text-decoration: none; font-weight: 600; }
+    .btn.secondary { background: #fff; color: #111827; }
+    section { padding: 48px 24px; }
+    h2 { font-size: 24px; margin: 0 0 16px; font-weight: 800; }
+    ul { line-height: 1.8; }
+    pre { background: #0b1020; color: #e5e7eb; padding: 16px; border-radius: 10px; overflow: auto; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .mermaid { background: #0b1020; border-radius: 10px; padding: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; background: #fff; }
+    .img { width: 100%; height: auto; border-radius: 10px; border: 1px solid #e5e7eb; }
+    footer { padding: 24px; text-align: center; color: #6b7280; border-top: 1px solid #e5e7eb; }
+  </style>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+    const params = new URLSearchParams(location.search);
+    const ui = params.get('ui');
+    window.addEventListener('DOMContentLoaded', () => {
+      const openUi = document.getElementById('open-ui');
+      if (openUi && ui) {
+        try { openUi.href = decodeURIComponent(ui); } catch {}
+      }
+    });
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>CDN 流量智能助手</h1>
+      <p class="lead">用自然语言查询“今天”的阿里云 CDN 流量｜单域名/全账号聚合｜一键导出 CSV｜Web UI 即开即用</p>
+      <div class="cta">
+        <a class="btn" href="../README.md">查看 README</a>
+        <a class="btn secondary" href="#quickstart">快速开始</a>
+        <a class="btn" id="open-ui" href="http://127.0.0.1:7860">打开 Web UI</a>
+      </div>
+    </div>
+  </header>
+
+  <section>
+    <div class="wrap">
+      <h2>架构一图看懂</h2>
+      <div class="mermaid">
+      flowchart LR
+        U[用户] -->|自然语言| W[Web UI (Gradio)]
+        U -->|或命令行| CLI[CLI (python -m src.agent_app)]
+        W --> A[LangChain Agent]
+        CLI --> A
+        A -->|调用工具| T[aliyun_cdn_today_traffic]
+        T -->|SDK 调用| API[阿里云 CDN API\\nDescribeDomainRealTimeTrafficData / DescribeUserDomains]
+        T -->|时间/聚合| P[北京时间窗口\\n域名聚合 / 时序合并]
+        P --> CSV[CSV 导出\\noutputs/*.csv]
+        A --> L[LLM\\nOpenAI / DeepSeek]
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <h2>演示（可选）</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>对话演示 GIF</h3>
+          <img class="img" src="assets/demo.gif" alt="Web UI 对话演示（将 demo.gif 放入 docs/assets）" />
+        </div>
+        <div class="card">
+          <h3>结果截图</h3>
+          <img class="img" src="assets/chart.png" alt="结果截图（将 chart.png 放入 docs/assets）" />
+        </div>
+      </div>
+      <p style="margin-top:12px;color:#6b7280;">提示：将你的演示素材放到 docs/assets 目录下并命名为 demo.gif / chart.png 即可展示。</p>
+    </div>
+  </section>
+
+  <section id="quickstart">
+    <div class="wrap">
+      <h2>3 分钟快速开始</h2>
+      <ol>
+        <li>
+          安装依赖
+          <pre><code class="language-bash">python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt</code></pre>
+        </li>
+        <li>
+          配置 .env
+          <pre><code class="language-bash">ALIBABA_CLOUD_ACCESS_KEY_ID=...
+ALIBABA_CLOUD_ACCESS_KEY_SECRET=...
+ALIBABA_CLOUD_REGION_ID=cn-hangzhou
+ALIBABA_CLOUD_CDN_ENDPOINT=cdn.aliyuncs.com
+CDN_TIMEZONE=Asia/Shanghai
+
+# LLM（二选一，默认 OpenAI）
+LLM_PROVIDER=openai
+OPENAI_API_KEY=...
+# 或：
+# LLM_PROVIDER=deepseek
+# DEEPSEEK_API_KEY=...
+# DEEPSEEK_BASE_URL=https://api.deepseek.com/v1</code></pre>
+        </li>
+        <li>
+          运行
+          <pre><code class="language-bash"># CLI
+python -m src.agent_app
+# 或：
+QUERY="我想获取就今天的CDN流量数据" python -m src.agent_app
+
+# Web UI（默认 127.0.0.1:7860）
+python -m src.webui
+# 可选配置
+export WEBUI_HOST=0.0.0.0
+export WEBUI_PORT=9000
+export WEBUI_SHARE=true
+python -m src.webui</code></pre>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <footer>
+    © 2025 CDN 流量智能助手
+  </footer>
+</body>
+</html>

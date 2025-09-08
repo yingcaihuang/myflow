@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+build/
+dist/
+
+# Environments / Secrets
+.env
+.env.*.local
+*.env
+.envrc
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Caches & Reports
+.pytest_cache/
+.mypy_cache/
+.pytype/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Logs
+*.log
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Project outputs
+outputs/*.csv
+outputs/*.json
+outputs/*.parquet
+outputs/*.log
