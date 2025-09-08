@@ -30,14 +30,14 @@
 ```mermaid
 flowchart TD
   U[用户]
-  W[Web UI (Gradio)]
-  CLI[CLI (python -m src.agent_app)]
+  W[Web UI - Gradio]
+  CLI[CLI - python -m src.agent_app]
   A[LangChain Agent]
-  T[工具：aliyun_cdn_today_traffic]
-  L[LLM: OpenAI / DeepSeek]
-  API[Alibaba Cloud CDN API\nDescribeDomainRealTimeTrafficData / DescribeUserDomains]
-  P[北京时间窗口\n域名聚合与时序合并]
-  O[CSV 输出 (outputs/*.csv)]
+  T[工具 - aliyun_cdn_today_traffic]
+  L[LLM - OpenAI 或 DeepSeek]
+  API[Alibaba Cloud CDN API]
+  P[Beijing time window and aggregation]
+  O[CSV outputs - outputs/*.csv]
 
   U --> W
   U --> CLI
