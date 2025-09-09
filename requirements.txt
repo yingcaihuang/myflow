@@ -7,3 +7,5 @@ alibabacloud_cdn20180510>=3.0.5
 alibabacloud_tea_openapi>=0.3.8
 python-dotenv>=1.0.1
 gradio
+pytest
+alibabacloud_endpoint_util>=0.0.3

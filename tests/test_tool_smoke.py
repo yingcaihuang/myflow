@@ -1,6 +1,11 @@
 import os
 import json
-from src.aliyun_cdn_tool import get_today_traffic
+import sys, pathlib
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from src.aliyun_cdn_tool import get_today_traffic  # type: ignore
+from src.traffic_insights import analyze_traffic  # type: ignore
 
 
 def test_param_only_builds_client_without_env(monkeypatch):
@@ -26,3 +31,8 @@ def test_agent_tool_json_shape():
     }
     s = json.dumps(sample)
     assert 'total_traffic_bytes' in s
+
+
+def test_analyze_traffic_empty():
+    result = analyze_traffic({"points": [], "domain_summaries": [], "total_traffic_bytes": 0})
+    assert 'recommendations' in result

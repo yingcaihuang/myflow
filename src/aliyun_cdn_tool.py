@@ -269,3 +269,253 @@ def get_today_traffic(
     if csv_path:
         result["csv_path"] = str(csv_path)
     return result
+
+
+def _compute_period_range(period: str, tz: ZoneInfo) -> tuple[dt.datetime, dt.datetime, str]:
+    """Return (start_local, end_local, label) for supported period keywords.
+    Supported periods:
+      - today
+      - yesterday
+      - day_before_yesterday
+      - last3days  (含今天共3天)
+      - last7days  (含今天共7天)
+    """
+    now_local = dt.datetime.now(tz=tz)
+    today_start = dt.datetime(year=now_local.year, month=now_local.month, day=now_local.day, tzinfo=tz)
+    if period == "today":
+        return today_start, now_local, "today"
+    if period == "yesterday":
+        y_start = today_start - dt.timedelta(days=1)
+        y_end = today_start - dt.timedelta(seconds=1)
+        return y_start, y_end, "yesterday"
+    if period == "day_before_yesterday":
+        d_start = today_start - dt.timedelta(days=2)
+        d_end = today_start - dt.timedelta(days=1, seconds=1)
+        return d_start, d_end, "day_before_yesterday"
+    if period == "last3days":  # 包含今天
+        s = today_start - dt.timedelta(days=2)
+        return s, now_local, "last3days"
+    if period == "last7days":  # 包含今天
+        s = today_start - dt.timedelta(days=6)
+        return s, now_local, "last7days"
+    raise ValueError(f"Unsupported period: {period}")
+
+
+def get_period_traffic(
+    period: str,
+    domain: Optional[str] = None,
+    output_csv: bool = True,
+    output_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Get traffic for a specified period (multi-day supported).
+
+    Uses DescribeDomainTrafficData (historical) for date ranges > 24h or full past days.
+    Fallback: if period == today -> delegates to get_today_traffic for better real-time granularity.
+    """
+    period = period.lower()
+    if period == "today":
+        return get_today_traffic(domain=domain, output_csv=output_csv, output_dir=output_dir)
+
+    client = _build_client()
+    tz_name = os.getenv("CDN_TIMEZONE", "Asia/Shanghai")
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception:
+        tz = ZoneInfo("UTC")
+    start_local, end_local, label = _compute_period_range(period, tz)
+
+    # Convert to UTC ISO8601 expected by API (YYYY-MM-DDTHH:MM:SSZ)
+    start_utc = start_local.astimezone(ZoneInfo("UTC"))
+    end_utc = end_local.astimezone(ZoneInfo("UTC"))
+    start_iso = _iso8601_utc(start_utc)
+    end_iso = _iso8601_utc(end_utc)
+    start_bj = start_local.isoformat(timespec="seconds")
+    end_bj = end_local.isoformat(timespec="seconds")
+
+    def _fetch_hist(dom: str) -> Dict[str, Any]:
+        # Historical traffic data API
+        try:
+            req = cdn_models.DescribeDomainTrafficDataRequest(
+                start_time=start_iso,
+                end_time=end_iso,
+                domain_name=dom,
+            )
+        except Exception as e:  # attribute mismatch fallback
+            raise RuntimeError(f"构建请求失败(可能 SDK 版本不匹配): {e}")
+        # interval let API decide
+        resp = client.describe_domain_traffic_data(req).body
+        modules = getattr(resp, 'traffic_data_per_interval', None)
+        if modules:
+            data_mods = getattr(modules, 'data_module', []) or []
+        else:
+            data_mods = []
+        pts: List[Dict[str, Any]] = []
+        total = 0.0
+        for m in data_mods:
+            ts = getattr(m, 'time_stamp', None) or getattr(m, 'timeStamp', None)
+            val_str = getattr(m, 'value', None) or getattr(m, 'Value', None) or '0'
+            try:
+                val = float(val_str)
+            except Exception:
+                val = 0.0
+            # Local timestamp
+            ts_bj = ts
+            try:
+                if ts and isinstance(ts, str):
+                    ts_iso = ts.replace("Z", "+00:00") if ts.endswith("Z") else ts
+                    d = dt.datetime.fromisoformat(ts_iso)
+                    if d.tzinfo is None:
+                        d = d.replace(tzinfo=ZoneInfo("UTC"))
+                    ts_bj = d.astimezone(tz).isoformat(timespec="seconds")
+            except Exception:
+                ts_bj = ts
+            pts.append({
+                "timestamp": ts_bj,
+                "timestamp_utc": ts,
+                "value": val,
+                "unit": "bytes",
+            })
+            total += val
+        interval_val = getattr(resp, 'data_interval', '')
+        return {
+            "domain": dom,
+            "interval": interval_val,
+            "points": pts,
+            "total_traffic_bytes": total,
+        }
+
+    if domain:
+        one = _fetch_hist(domain)
+        domain_summaries = [{"domain": one["domain"], "total_traffic_bytes": one["total_traffic_bytes"]}]
+        csv_path = None
+        if output_csv:
+            out_dir_p = Path(output_dir or "outputs")
+            out_dir_p.mkdir(parents=True, exist_ok=True)
+            csv_path = out_dir_p / f"cdn_traffic_summary_{label}_{start_local.strftime('%Y%m%d')}_{end_local.strftime('%Y%m%d')}_beijing.csv"
+            with csv_path.open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(
+                    f,
+                    fieldnames=["domain", "total_traffic_bytes", "start_time_beijing", "end_time_beijing", "period"],
+                )
+                    
+                writer.writeheader()
+                writer.writerow({
+                    "domain": one["domain"],
+                    "total_traffic_bytes": one["total_traffic_bytes"],
+                    "start_time_beijing": start_bj,
+                    "end_time_beijing": end_bj,
+                    "period": label,
+                })
+        result = {
+            "period": label,
+            "start_time": start_iso,
+            "end_time": end_iso,
+            "start_time_beijing": start_bj,
+            "end_time_beijing": end_bj,
+            "domain": one["domain"],
+            "interval": one.get("interval", ""),
+            "points": one["points"],
+            "total_traffic_bytes": one["total_traffic_bytes"],
+            "domain_summaries": domain_summaries,
+            "timezone": tz.key if hasattr(tz, 'key') else str(tz),
+        }
+        if csv_path:
+            result["csv_path"] = str(csv_path)
+        return result
+
+    # enumerate domains and aggregate
+    domains: List[str] = []
+    page = 1
+    page_size = 50
+    while True:
+        list_req = cdn_models.DescribeUserDomainsRequest(page_number=page, page_size=page_size)
+        list_resp = client.describe_user_domains(list_req).body
+        page_data = getattr(list_resp.domains, 'page_data', []) or []
+        for d in page_data:
+            dom_name = getattr(d, 'domain_name', None) or getattr(d, 'DomainName', None)
+            if dom_name:
+                domains.append(dom_name)
+        total_count = getattr(list_resp, 'total_count', None)
+        if total_count is None:
+            if len(page_data) < page_size:
+                break
+        else:
+            if page * page_size >= int(total_count):
+                break
+        page += 1
+
+    if not domains:
+        return {
+            "period": label,
+            "start_time": start_iso,
+            "end_time": end_iso,
+            "start_time_beijing": start_bj,
+            "end_time_beijing": end_bj,
+            "domain": None,
+            "interval": "",
+            "points": [],
+            "total_traffic_bytes": 0.0,
+            "timezone": tz.key if hasattr(tz, 'key') else str(tz),
+            "domain_summaries": [],
+            "note": "No CDN domains found under the account.",
+        }
+
+    aggregated: Dict[str, float] = {}
+    first_interval = ""
+    domain_summaries: List[Dict[str, Any]] = []
+    for dom in domains:
+        try:
+            one = _fetch_hist(dom)
+        except Exception:
+            continue
+        domain_summaries.append({"domain": dom, "total_traffic_bytes": one.get("total_traffic_bytes", 0.0)})
+        if not first_interval:
+            first_interval = one.get("interval", "")
+        for p in one.get("points", []):
+            ts = p.get("timestamp")
+            val = float(p.get("value", 0) or 0)
+            if not ts:
+                continue
+            aggregated[ts] = aggregated.get(ts, 0.0) + val
+
+    points = [
+        {"timestamp": ts, "value": val, "unit": "bytes"}
+        for ts, val in sorted(aggregated.items(), key=lambda x: x[0])
+    ]
+
+    csv_path = None
+    if output_csv:
+        out_dir_p = Path(output_dir or "outputs")
+        out_dir_p.mkdir(parents=True, exist_ok=True)
+        csv_path = out_dir_p / f"cdn_traffic_summary_{label}_{start_local.strftime('%Y%m%d')}_{end_local.strftime('%Y%m%d')}_beijing.csv"
+        with csv_path.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=["domain", "total_traffic_bytes", "start_time_beijing", "end_time_beijing", "period"],
+            )
+            writer.writeheader()
+            for row in domain_summaries:
+                writer.writerow({
+                    **row,
+                    "start_time_beijing": start_bj,
+                    "end_time_beijing": end_bj,
+                    "period": label,
+                })
+
+    result = {
+        "period": label,
+        "start_time": start_iso,
+        "end_time": end_iso,
+        "start_time_beijing": start_bj,
+        "end_time_beijing": end_bj,
+        "domain": None,
+        "interval": first_interval,
+        "points": points,
+        "total_traffic_bytes": sum(v for v in aggregated.values()),
+        "aggregated_domains_count": len(domains),
+        "timezone": tz.key if hasattr(tz, 'key') else str(tz),
+        "domain_summaries": domain_summaries,
+    }
+    if csv_path:
+        result["csv_path"] = str(csv_path)
+    return result

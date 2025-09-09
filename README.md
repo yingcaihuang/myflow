@@ -61,6 +61,8 @@ flowchart TD
   - `total_traffic_bytes`、`domain_summaries`、`csv_path`、`aggregated_domains_count`。
 - Web UI：对话查询 + “下载最新 CSV”。
 - LLM 可切换：OpenAI / DeepSeek（OpenAI 兼容）。
+- 多时间范围：支持中文自然语言解析“今天 / 昨天 / 前天 / 近三天 / 近一周”等（映射 period: today / yesterday / day_before_yesterday / last3days / last7days）。
+- 智能分析：包含“分析/峰值/分布/趋势/建议/优化/占比/瓶颈”等关键词时自动生成多维统计与建议。
 
 ## 快速开始
 
@@ -116,6 +118,23 @@ python -m src.webui
 - 顶层：`start_time`/`end_time`（UTC）、`start_time_beijing`/`end_time_beijing`（北京）、`timezone`、`points`、`total_traffic_bytes`、`domain_summaries`、`aggregated_domains_count`、`csv_path`。
 - points：`[{ timestamp(北京), timestamp_utc, value, unit }]`。
 - CSV：`domain,total_traffic_bytes,start_time_beijing,end_time_beijing`。
+
+## 自然语言使用示例（时间范围 + 分析触发）
+
+| 示例输入 | 解析 period | 是否分析 | 可能使用工具 |
+|----------|------------|----------|--------------|
+| 今天的CDN流量 | today | 否 | aliyun_cdn_today_traffic |
+| 昨天的CDN流量情况 | yesterday | 否 | aliyun_cdn_period_traffic |
+| 前天的流量分析 | day_before_yesterday | 是 | aliyun_cdn_period_traffic_with_insights |
+| 查看近三天的流量分布和峰值 | last3days | 是 | aliyun_cdn_period_traffic_with_insights |
+| 近一周各域名占比与优化建议 | last7days | 是 | aliyun_cdn_period_traffic_with_insights |
+| 给我今天的CDN峰值与建议 | today | 是 | aliyun_cdn_today_traffic_with_insights |
+
+说明：
+
+1. 未识别到特定范围默认 today。
+2. 出现分析类关键词自动选择 *with_insights 工具。
+3. period 英文关键词也可直接输入（如 last7days）。
 
 ## 代码结构
 
